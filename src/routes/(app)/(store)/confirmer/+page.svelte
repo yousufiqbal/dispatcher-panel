@@ -50,11 +50,14 @@
 	const readOnly = $derived(tab === 'fulfilled');
 	let search = $state('');
 	let pageIndex = $state(0);
+	// "Advance due" chip: only orders whose advance payment isn't collected yet.
+	let advanceOnly = $state(false);
 
 	function setTab(next: EasyConfirmView) {
 		if (next === tab) return;
 		tab = next;
 		pageIndex = 0;
+		advanceOnly = false;
 		selected = new Set();
 		const url = new URL($page.url);
 		if (next === 'pending') url.searchParams.delete('tab');
@@ -103,8 +106,11 @@
 	}
 
 	const tabRows = $derived(rows.filter((r) => r.state === tab));
+	const advanceDueCount = $derived(tabRows.filter((r) => r.advance === 'due').length);
 	// The server returns newest first.
-	const filtered = $derived(tabRows.filter((r) => matches(r, search)));
+	const filtered = $derived(
+		tabRows.filter((r) => matches(r, search) && (!advanceOnly || r.advance === 'due'))
+	);
 	const pageCount = $derived(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
 	const pageRows = $derived(filtered.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE));
 
@@ -374,6 +380,17 @@
 				</button>
 			{/each}
 		</div>
+		{#if !readOnly && (advanceDueCount > 0 || advanceOnly)}
+			<button
+				type="button"
+				onclick={() => { advanceOnly = !advanceOnly; pageIndex = 0; selected = new Set(); }}
+				aria-pressed={advanceOnly}
+				class="px-3 py-1.5 rounded-full text-sm font-medium border transition-colors tabular-nums
+					{advanceOnly ? 'bg-warning-soft border-warning text-foreground' : 'bg-card border-border text-muted-foreground hover:text-foreground'}"
+			>
+				Advance due ({advanceDueCount})
+			</button>
+		{/if}
 		<div class="ml-auto flex flex-wrap items-center gap-2">
 			<span class="text-xs text-muted-foreground">Last {data.days} days</span>
 			<Button variant="outline" size="sm" onclick={refresh} disabled={refreshing}>
@@ -455,6 +472,16 @@
 							{/if}
 							<td class="px-3 py-2 whitespace-nowrap">
 								<a href="/orders/{r.legacyId}" class="font-semibold text-foreground hover:text-primary hover:underline">{r.name}</a>
+								{#if !readOnly && r.advance === 'due'}
+									<span
+										class="block mt-0.5 w-fit px-2 py-0.5 rounded-full text-xs font-medium bg-warning-soft text-foreground border border-warning/40"
+										title="Advance-payment order: collect the full amount, then mark it paid in Shopify"
+									>
+										Collect advance · {r.total}
+									</span>
+								{:else if !readOnly && r.advance === 'paid'}
+									<span class="block mt-0.5 w-fit px-2 py-0.5 rounded-full text-xs font-medium bg-success-soft text-success">Advance paid</span>
+								{/if}
 							</td>
 							{#if tab === 'between'}
 								<td class="px-3 py-2">
@@ -619,6 +646,15 @@
 		</Dialog.Header>
 		{#if pendingMove}
 			{@render orderSummary(pendingMove.orders)}
+			{#if pendingMove.to === 'confirmed'}
+				{@const unpaid = pendingMove.orders.filter((o) => o.advance === 'due')}
+				{#if unpaid.length > 0}
+					<div class="rounded-md bg-warning-soft border border-warning/40 px-3 py-2 text-sm">
+						<strong>Advance not collected</strong> for {unpaid.map((o) => o.name).join(', ')}.
+						Collect the full amount and mark {unpaid.length === 1 ? 'it' : 'them'} paid in Shopify — or confirm anyway.
+					</div>
+				{/if}
+			{/if}
 			{#if pendingMove.to === 'pending'}
 				<p class="text-sm text-muted-foreground">This removes the Confirmed tag and any Between reason.</p>
 			{/if}
@@ -627,7 +663,11 @@
 			<Button variant="outline" disabled={submitting} onclick={() => (pendingMove = null)}>Cancel</Button>
 			<Button onclick={submitMove} disabled={submitting}>
 				{#if submitting}<Loader2Icon class="size-4 animate-spin" />{/if}
-				{pendingMove?.to === 'pending' ? 'Yes, move to pending' : 'Yes, confirm'}
+				{pendingMove?.to === 'pending'
+					? 'Yes, move to pending'
+					: pendingMove?.orders.some((o) => o.advance === 'due')
+						? 'Confirm anyway'
+						: 'Yes, confirm'}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

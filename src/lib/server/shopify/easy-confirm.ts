@@ -4,6 +4,7 @@ import { CONFIRMED_TAG } from './orders';
 import {
 	BETWEEN_NOTE_KEY,
 	ALL_BETWEEN_TAGS,
+	advanceStatus,
 	BETWEEN_OTHER_TAG,
 	canonicalBetweenTag,
 	formatAddress,
@@ -168,7 +169,8 @@ function toRow(o: OrderNode, timeZone: string, fulfilled = false): EasyConfirmRo
 			})),
 		state: fulfilled ? 'fulfilled' : stateOf(o.tags),
 		betweenTags: betweenTagsOf(o.tags),
-		betweenNote: o.customAttributes?.find((a) => a.key === BETWEEN_NOTE_KEY)?.value ?? ''
+		betweenNote: o.customAttributes?.find((a) => a.key === BETWEEN_NOTE_KEY)?.value ?? '',
+		advance: advanceStatus(o.tags, o.displayFinancialStatus)
 	};
 }
 

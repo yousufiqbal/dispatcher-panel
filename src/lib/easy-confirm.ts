@@ -47,6 +47,20 @@ export function betweenLabel(tag: string): string {
 	return BETWEEN_REASONS.find((r) => r.tag === canonical)?.label ?? tag;
 }
 
+/**
+ * Tag the checkout app puts on orders that must be paid in full before they
+ * ship. The team records the payment by marking the order paid in Shopify,
+ * so the order's payment status — not the tag — says whether it's collected.
+ */
+export const ADVANCE_PAYMENT_TAG = 'advance-payment';
+const ADVANCE_SETTLED = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'];
+
+/** 'due' until the order is marked paid, then 'paid'; null without the tag. */
+export function advanceStatus(tags: string[], financialStatus: string | null | undefined): 'due' | 'paid' | null {
+	if (!tags.some((t) => t.trim().toLowerCase() === ADVANCE_PAYMENT_TAG)) return null;
+	return ADVANCE_SETTLED.includes(financialStatus ?? '') ? 'paid' : 'due';
+}
+
 export interface AddressFields {
 	firstName: string;
 	lastName: string;
@@ -92,6 +106,8 @@ export interface EasyConfirmRow {
 	betweenTags: string[];
 	/** Typed text for an "Other" reason, if any. */
 	betweenNote: string;
+	/** Advance-payment order: 'due' = collect the full total before shipping. */
+	advance: 'due' | 'paid' | null;
 }
 
 // Shopify's province codes for Pakistan.
